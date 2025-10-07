@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agenda de Horários</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <style>
+:root {
+  --cor-principal: #3b82f6;
+  --cor-fundo: #f9fafb;
+  --cor-texto: #333;
+  --cor-alerta: #f87171;
+}
+body {
+  font-family: Arial, sans-serif;
+  margin: 0; padding: 0;
+  background: var(--cor-fundo); color: var(--cor-texto);
+  padding-bottom: 60px;
+}
+header {
+  background: var(--cor-principal); color: white;
+  padding: 1rem; display: flex;
+  justify-content: space-between; align-items: center;
+}
+button {
+  padding: 0.5rem 1rem; margin: 0.5rem;
+  border: none; background: var(--cor-principal);
+  color: white; cursor: pointer;
+}
+button:hover { background: #2563eb; }
+#timer { font-size: 2em; margin-top: 10px; }
+#filtros, #agenda, #formEvento {
+  padding: 1rem; margin: 1rem;
+  border: 1px solid #ccc; background: white;
+}
+.evento-item { border: 1px solid #ccc; margin: 0.5rem 0; padding: 0.5rem; background: white; }
+.evento-item.feriado { background: #fde2e2; }
+.evento-item.recorrente { border-left: 4px solid var(--cor-principal); }
+.dark-theme { background: #222; color: #eee; }
+.dark-theme header, .dark-theme button, .dark-theme #formEvento, .dark-theme #filtros, .dark-theme #agenda {
+  background: #333; color: white;
+}
+#modo-btn { padding: 10px 20px; background: #FF8C00; color: white; border: none; cursor: pointer; margin-top: 20px; }
+#modo-btn:hover { background: #FFD700; }
+.sidebar {
+  height: 100%; width: 0; position: fixed; z-index: 1; top: 0; left: 0;
+  background: #111; overflow-x: hidden; transition: 0.5s ease;
+  padding-top: 60px; box-shadow: 2px 0 5px rgba(0,0,0,0.3);
+}
+.sidebar a {
+  padding: 8px 8px 8px 32px; text-decoration: none;
+  font-size: 25px; color: white; display: block; transition: 0.3s;
+}
+.sidebar a:hover { color: #FF8C00; }
+.sidebar .closebtn {
+  position: absolute; top: 0; right: 25px;
+  font-size: 36px; margin-left: 50px;
+}
+
+/* Seções do menu */
+.secao {
+  padding: 2rem;
+  margin: 1rem 0;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  transition: transform 0.3s, box-shadow 0.3s;
+}
+
+.secao:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+}
+
+.secao h2, .secao h3 {
+  color: #1e40af;
+  margin-bottom: 1rem;
+}
+
+.secao p, .secao ul, .secao li {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #333;
+}
+
+.secao ul {
+  padding-left: 1.2rem;
+}
+
+.secao ul li {
+  margin-bottom: 0.5rem;
+  position: relative;
+}
+
+.secao ul li::before {
+  content: "•";
+  color: #3b82f6;
+  font-weight: bold;
+  display: inline-block;
+  width: 1em;
+  margin-left: -1em;
+}
+
+.secao img {
+  border-radius: 50%;
+  border: 3px solid #3b82f6;
+}
+
+#conteudoSecoes {
+  max-width: 900px;
+  margin: 2rem auto;
+}
+
+/* Responsivo */
+@media (max-width: 768px) {
+  .secao {
+    padding: 1.5rem;
+    margin: 1rem;
+  }
+  .secao img {
+    width: 60px;
+    height: 60px;
+  }
+}
+
+#menu-btn { font-size: 24px; cursor: pointer; position: absolute; top: 20px; left: 20px; z-index: 2; }
+#climaInfo {
+  position: fixed; bottom: 0; width: 100%;
+  background: rgba(255,255,255,0.9);
+  padding: 0.5rem; text-align: center;
+  border-top: 1px solid #ddd;
+}
+.secao img { border-radius: 50%; }
+@media (min-width: 600px) {
+  #agenda { text-align: justify; }
+}
+  </style>
+</head>
+<body>
+
+<header>
+ <br>
+  <h1>Minha Agenda</h1>
+  <button id="relatorioBtn">Gerar Relatório (último mês)</button>
+</header>
+
+<div id="timer">00:00</div>
+
+<label for="time">Digite o tempo (em minutos):</label>
+<input type="number" id="time" min="1" placeholder="Minutos">
+<button id="startBtn">Iniciar</button>
+
+<section id="filtros">
+  <label>Visualização:
+    <select id="viewSelect">
+      <option value="dia">Dia</option>
+      <option value="semana">Semana</option>
+      <option value="mes">Mês</option>
+    </select>
+  </label>
+  <label>Filtrar por período:
+    De <input type="date" id="filterStart"> Até <input type="date" id="filterEnd">
+  </label>
+</section>
+
+<section id="agenda"></section>
+
+<section id="formEvento">
+  <h2>Adicionar / Editar Evento</h2>
+  <input type="text" id="eventoNome" placeholder="Nome do evento">
+  <input type="datetime-local" id="eventoInicio">
+  <input type="datetime-local" id="eventoFim">
+  <textarea id="eventoDescricao" placeholder="Descrição (opcional)"></textarea>
+  <label>Recorrente?
+    <select id="eventoRecorrenteTipo">
+      <option value="nenhum">Nenhum</option>
+      <option value="diario">Diário</option>
+      <option value="semanal">Semanal</option>
+      <option value="mensal">Mensal</option>
+    </select>
+  </label>
+  <button id="salvarEvento">Salvar</button>
+  <button id="cancelarEvento">Cancelar</button>
+</section>
+
+<div id="climaInfo">Carregando clima...</div>
+
+<!-- Sidebar/Menu -->
+<div id="mySidebar" class="sidebar">
+  <a href="javascript:void(0)" class="closebtn" onclick="closeNav()">×</a>
+  <a href="#" onclick="mostrarSecao('home')">Home</a>
+  <a href="#" onclick="mostrarSecao('sobre')">Sobre</a>
+  <a href="#" onclick="mostrarSecao('contatos')">Contatos</a>
+  <a href="#" onclick="mostrarSecao('ajuda')">Ajuda</a>
+</div>
+<span id="menu-btn" onclick="openNav()">☰ Menu</span>
+<button id="modo-btn" onclick="toggleTheme()">Alternar Tema</button>
+
+<!-- Conteúdo das seções do menu -->
+<div id="conteudoSecoes" style="margin:1rem;">
+  <div id="home" class="secao" style="display:none;">
+    <h2>Bem-vindo à Minha Agenda</h2>
+    <p>Use esta agenda para organizar seus compromissos, tarefas e eventos importantes de forma prática e rápida.</p>
+  </div>
+
+  <div id="sobre" class="secao" style="display:none;">
+    <div style="display:flex; align-items:center; gap:1rem; margin-bottom:1rem;">
+      <div style="width:80px; height:80px; border-radius:50%; background:#ccc; overflow:hidden;">
+        <img src="sua_foto.jpg" alt="Foto de Perfil" style="width:100%; height:100%; object-fit:cover;">
+      </div>
+      <div>
+        <h3>Sobre Mim</h3>
+        <p>Sou o criador desta agenda digital. Este projeto é uma base de aprendizado para criar aplicações utilizando <strong>JavaScript, DOM e PWA</strong>.</p>
+        <p>O aplicativo é para todos os públicos e possui diversas ferramentas como cronômetro, clima e muito mais.</p>
+        <p>Gostei do resultado e me sinto bem em ter feito este projeto como aprendizado.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="contatos" class="secao" style="display:none;">
+    <h2>Contatos</h2>
+    <p>Instagram: <strong>@luizzfvenancio</strong></p>
+    <p>E-mail: <strong>luizfelipevenancio321@gmail.com</strong></p>
+    <p>Você pode me contatar para dúvidas ou sugestões sobre a agenda.</p>
+  </div>
+
+  <div id="ajuda" class="secao" style="display:none;">
+    <h2>Ajuda</h2>
+    <p>Suporte para utilizar a agenda:</p>
+    <ul>
+      <li>Adicionar, editar e remover eventos.</li>
+      <li>Filtrar por datas e visualizar por dia, semana ou mês.</li>
+      <li>Usar o timer para lembretes rápidos.</li>
+      <li>Ver o clima em tempo real.</li>
+      <li>Explorar todas as ferramentas disponíveis no aplicativo.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+// === Funções de menu e tema ===
+function openNav() { document.getElementById("mySidebar").style.width = "250px"; }
+function closeNav() { document.getElementById("mySidebar").style.width = "0"; }
+function toggleTheme() { document.body.classList.toggle("dark-theme"); }
+
+function mostrarSecao(secaoId) {
+  const secoes = document.querySelectorAll('#conteudoSecoes .secao');
+  secoes.forEach(secao => secao.style.display = 'none');
+  
+  const selecionada = document.getElementById(secaoId);
+  if (selecionada) selecionada.style.display = 'block';
+  
+  closeNav();
+
+  // Scroll suave até a seção selecionada
+  selecionada.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// === Variáveis globais ===
+const eventosKey = 'agenda_eventos';
+let eventos = [];
+let currentEditId = null;
+
+// === Carregar e salvar eventos ===
+function carregarEventos() {
+  const dados = localStorage.getItem(eventosKey);
+  if (dados) eventos = JSON.parse(dados);
+}
+function salvarEventos() {
+  localStorage.setItem(eventosKey, JSON.stringify(eventos));
+}
+
+// === Registro de atividades ===
+function registrarAtividade(descricao) {
+  const agora = new Date();
+  const dataHora = agora.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  const registro = `[${dataHora}] ${descricao}`;
+  let historico = JSON.parse(localStorage.getItem("historicoAtividades")) || [];
+
+  // Limpeza automática por mês
+  if (historico.length > 0) {
+    const primeiro = historico[0];
+    const mesPrimeiro = primeiro.match(/\[(\d{2})\/(\d{2})\//);
+    if (mesPrimeiro) {
+      const mesRegistro = mesPrimeiro[2];
+      const mesAtual = String(agora.getMonth() + 1).padStart(2, "0");
+      if (mesRegistro !== mesAtual) historico = [];
+    }
+  }
+
+  historico.push(registro);
+  if (historico.length > 100) historico = historico.slice(-100);
+  localStorage.setItem("historicoAtividades", JSON.stringify(historico));
+}
+
+// === Timer ===
+document.getElementById("startBtn").addEventListener("click", () => {
+  const minutos = parseInt(document.getElementById("time").value);
+  if (isNaN(minutos) || minutos <= 0) return alert("Informe o tempo em minutos!");
+  let segundos = minutos * 60;
+  const timerDisplay = document.getElementById("timer");
+  const intervalo = setInterval(() => {
+    const m = Math.floor(segundos / 60);
+    const s = segundos % 60;
+    timerDisplay.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    segundos--;
+    if (segundos < 0) {
+      clearInterval(intervalo);
+      alert("⏰ Tempo encerrado!");
+      timerDisplay.textContent = "00:00";
+    }
+  }, 1000);
+});
+
+// === Clima em tempo real ===
+const API_KEY = "3245f064734e3f0279887d517156beb9"; 
+const cidade = "Belo Horizonte";
+
+async function atualizarClima() {
+  const el = document.getElementById('climaInfo');
+  if (!el) return;
+  try {
+    el.textContent = "Carregando clima...";
+    const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(cidade)}&appid=${API_KEY}&units=metric&lang=pt_br`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      el.textContent = `Erro ao carregar clima: ${res.status} ${body.message || res.statusText}`;
+      return;
+    }
+    const data = await res.json();
+    const temperatura = Math.round(data.main.temp);
+    const descricao = data.weather[0].description;
+    const nomeCidade = data.name;
+    el.textContent = `☀️ ${nomeCidade}: ${temperatura}°C — ${descricao}`;
+  } catch (erro) {
+    el.textContent = "Não foi possível carregar o clima 😢";
+  }
+}
+atualizarClima();
+setInterval(atualizarClima, 10 * 60 * 1000);
+
+// === Funções da agenda ===
+function renderizarAgenda() {
+  const container = document.getElementById('agenda');
+  container.innerHTML = '';
+  let evs = eventos;
+
+  const startFilter = document.getElementById('filterStart').value;
+  const endFilter = document.getElementById('filterEnd').value;
+  if (startFilter) evs = evs.filter(e => new Date(e.inicio) >= new Date(startFilter));
+  if (endFilter) evs = evs.filter(e => new Date(e.inicio) <= new Date(endFilter));
+
+  if (evs.length === 0) {
+    container.innerHTML = '<p>Nenhum evento encontrado para o período selecionado.</p>';
+    return;
+  }
+
+  evs.forEach(ev => {
+    const div = document.createElement('div');
+    div.classList.add('evento-item');
+    if (ev.recorrenteTipo && ev.recorrenteTipo !== 'nenhum') div.classList.add('recorrente');
+    div.innerHTML = `
+      <strong>${ev.nome}</strong><br>
+      ${new Date(ev.inicio).toLocaleString()} – ${new Date(ev.fim).toLocaleString()}<br>
+      ${ev.descricao || ''}<br>
+      <button onclick="marcarConcluido(${ev.id})">Concluído</button>
+      <button onclick="removerEvento(${ev.id})">Excluir</button>
+      <button onclick="editarEvento(${ev.id})">Editar</button>
+    `;
+    container.appendChild(div);
+  });
+}
+
+// Função do botão "Concluído" agora marca, registra e remove da agenda
+function marcarConcluido(id) {
+  const ev = eventos.find(e => e.id === id);
+  if (!ev) return;
+  
+  // Registrar atividade
+  registrarAtividade(`Evento '${ev.nome}' concluído pelo usuário.`);
+
+  // Remover evento da lista de eventos
+  eventos = eventos.filter(e => e.id !== id);
+
+  salvarEventos();
+  renderizarAgenda();
+}
+
+function adicionarOuEditarEvento(id) {
+  const nome = document.getElementById('eventoNome').value;
+  const inicio = document.getElementById('eventoInicio').value;
+  const fim = document.getElementById('eventoFim').value;
+  const descricao = document.getElementById('eventoDescricao').value;
+  const recorrenteTipo = document.getElementById('eventoRecorrenteTipo').value;
+
+  if (!nome || !inicio || !fim) { alert('Preencha os campos obrigatórios!'); return; }
+
+  if (id == null) {
+    eventos.push({ id: Date.now(), nome, inicio, fim, descricao, recorrenteTipo, done: false });
+    registrarAtividade(`Evento '${nome}' criado de ${inicio} às ${fim}.`);
+  } else {
+    const ev = eventos.find(e => e.id === id);
+    if (ev) {
+      ev.nome = nome; ev.inicio = inicio; ev.fim = fim;
+      ev.descricao = descricao; ev.recorrenteTipo = recorrenteTipo;
+      registrarAtividade(`Evento '${nome}' editado.`);
+    }
+  }
+
+  salvarEventos();
+  renderizarAgenda();
+  document.getElementById('eventoNome').value = '';
+  document.getElementById('eventoInicio').value = '';
+  document.getElementById('eventoFim').value = '';
+  document.getElementById('eventoDescricao').value = '';
+  document.getElementById('eventoRecorrenteTipo').value = 'nenhum';
+  currentEditId = null;
+}
+
+function removerEvento(id) {
+  const ev = eventos.find(e => e.id === id);
+  if (ev) registrarAtividade(`Evento '${ev.nome}' removido.`);
+  eventos = eventos.filter(e => e.id !== id);
+  salvarEventos();
+  renderizarAgenda();
+}
+
+function editarEvento(id) {
+  const ev = eventos.find(e => e.id === id);
+  if (!ev) return;
+  document.getElementById('eventoNome').value = ev.nome;
+  document.getElementById('eventoInicio').value = ev.inicio;
+  document.getElementById('eventoFim').value = ev.fim;
+  document.getElementById('eventoDescricao').value = ev.descricao;
+  document.getElementById('eventoRecorrenteTipo').value = ev.recorrenteTipo || 'nenhum';
+  currentEditId = id;
+}
+
+function gerarRelatorio() {
+  let rel = "📅 RELATÓRIO DE EVENTOS\n\n";
+  if (eventos.length === 0) rel += "Nenhum evento registrado.\n\n";
+  else {
+    eventos.forEach(ev => {
+      rel += `• ${ev.nome}\n  Início: ${new Date(ev.inicio).toLocaleString()}\n  Fim: ${new Date(ev.fim).toLocaleString()}\n  Descrição: ${ev.descricao || 'Sem descrição'}\n  Status: ${ev.done ? 'Concluído ✅' : 'Pendente ❌'}\n  Recorrência: ${ev.recorrenteTipo || 'Nenhuma'}\n---------------------------------\n`;
+    });
+  }
+  const historico = JSON.parse(localStorage.getItem("historicoAtividades")) || [];
+  if (historico.length > 0) {
+    rel += "\n🕓 ATIVIDADES REGISTRADAS:\n";
+    rel += historico.join("\n");
+  }
+  alert(rel);
+}
+
+// === Inicialização ===
+document.getElementById('salvarEvento').addEventListener('click', () => adicionarOuEditarEvento(currentEditId));
+document.getElementById('relatorioBtn').addEventListener('click', gerarRelatorio);
+carregarEventos();
+renderizarAgenda();
+
+</script>
+
+</body>
+</html>
